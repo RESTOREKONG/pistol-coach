@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pistol Coach</title>
+<style>
+:root{--bg:#e8eae2;--card:#f6f7f2;--ink:#1c2420;--mute:#5d675f;--line:#c9cdc1;--green:#27453a;--hold:#27453a;--rest:#9a6b1f;--prep:#3b5f8a;--bad:#a63a2a;--ok:#2f7a4a}
+@media(prefers-color-scheme:dark){:root{--bg:#141a17;--card:#1d2621;--ink:#e6eae2;--mute:#9aa59c;--line:#33403a;--green:#6fb08f;--hold:#6fb08f;--rest:#e0a64a;--prep:#7fa6d6;--bad:#e8806e;--ok:#7bd199}}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:560px;margin-inline:auto;padding:12px}
+h1{font-size:1.3rem;margin:4px 0 10px;font-family:Georgia,serif}
+nav{display:flex;gap:6px;margin-bottom:12px}
+nav button{flex:1;padding:12px 4px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600}
+nav button.on{background:var(--green);color:var(--bg);border-color:var(--green)}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{width:100%;padding:14px;border:0;border-radius:10px;background:var(--green);color:var(--bg);font:inherit;font-weight:700;margin-top:10px}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{width:auto;padding:6px 10px;margin:0;font-size:.85rem}
+.ring{width:240px;height:240px;margin:6px auto;border-radius:50%;display:grid;place-items:center;text-align:center;border:10px solid var(--prep);box-shadow:0 0 0 6px var(--card),0 0 0 8px var(--line);transition:border-color .2s}
+.ring.HOLD{border-color:var(--hold)}.ring.REST{border-color:var(--rest)}.ring.PREP{border-color:var(--prep)}
+.ring b{font-size:4.2rem;font-variant-numeric:tabular-nums;display:block;line-height:1}
+.ring span{font-family:Georgia,serif;font-size:1.3rem}
+.stage{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:160px}
+.stage video,.stage canvas{width:100%;display:block}.stage canvas{position:absolute;inset:0;height:100%}
+.chk{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:1rem;color:var(--ink)}.chk input{width:auto}
+.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
+.mut{color:var(--mute);font-size:.85rem}.good{color:var(--ok)}.warn{color:var(--bad)}
+.ref{border-left:4px solid var(--green);padding-left:8px}
+</style></head><body>
+<h1>Pistol Coach</h1>
+<nav><button data-t="timer" class="on">Timer</button><button data-t="posture">Posture</button><button data-t="log">Log</button></nav>
+
+<section id="timer" class="on">
+ <div class="card">
+  <div class="ring PREP" id="ring"><div><span id="phase">Ready</span><b id="count">--</b><div class="mut" id="rep"></div></div></div>
+  <div class="row">
+   <div><label>Prep (s)</label><input id="prep" type="number" min="0" value="10"></div>
+   <div><label>Hold (s)</label><input id="hold" type="number" min="1" value="20"></div>
+   <div><label>Rest (s)</label><input id="rest" type="number" min="0" value="15"></div>
+   <div><label>Repeats</label><input id="reps" type="number" min="1" value="10"></div>
+  </div>
+  <button class="btn" id="go">Start</button>
+  <p class="mut">Each repeat: prep, then hold, then rest. A rising double beep means start holding, a low beep means rest, ticks count down the last 3 seconds. Set prep to 0 to skip it. Your times are remembered. Keep the screen on while it runs.</p>
+ </div>
+</section>
+
+<section id="posture">
+ <div class="card">
+  <label>Camera</label>
+  <div class="row2"><select id="cam"><option value="environment">Back camera (tripod facing you)</option><option value="user">Front camera</option></select>
+  <select id="hand"><option value="right">I shoot right-handed</option><option value="left">I shoot left-handed</option></select></div>
+  <div class="stage" style="margin-top:10px"><video id="vid" playsinline muted></video><canvas id="cv"></canvas></div>
+  <div class="mut" id="pmsg">Place the phone on a tripod in front of you, facing you, so your head to hips are visible. Use only with an unloaded pistol.</div>
+  <div class="row2"><button class="btn" id="camBtn">Start camera</button><button class="btn alt" id="recBtn" disabled>Record posture</button></div>
+ </div>
+ <div class="card"><b>What to track</b><div class="mut">Untick anything you do not want judged. Shoulders are off by default.</div><div id="tracks"></div></div>
+ <div class="card"><b>Posture sessions</b><div class="mut">Star one session as your reference. Newer sessions are compared with it and with the session before.</div><div id="sess"></div></div>
+</section>
+
+<section id="log">
+ <div class="card">
+  <div class="row2"><div><label>Date and time</label><input id="ldt" type="datetime-local"></div><div><label>Series score</label><input id="lsc" placeholder="e.g. 82/100"></div></div>
+  <div class="row2"><div><label>Group size (mm)</label><input id="lgr" type="number" step="0.1" min="0" placeholder="circle across pellets"></div><div><label>Shots in series</label><input id="lsh" type="number" value="10"></div></div>
+  <label>Notes</label><textarea id="lnt" rows="3" placeholder="What you worked on, how it felt"></textarea>
+  <button class="btn" id="lsave">Save series</button>
+ </div>
+ <div class="card"><b>Group size trend</b><div id="trend" class="mut">No entries yet.</div></div>
+ <div id="llist"></div>
+ <button class="btn alt" id="exp">Download backup</button>
+</section>
+
+<script>
+const $=s=>document.querySelector(s);
+const st={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));b.classList.add('on');$('#'+b.dataset.t).classList.add('on')});
+
+/* ---------- TIMER ---------- */
+let ac;function beep(f,d,at=0){ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+at;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.start(t);o.stop(t+d+.02)}
+const TS=st.get('timer',{prep:10,hold:20,rest:15,reps:10});['prep','hold','rest','reps'].forEach(k=>$('#'+k).value=TS[k]);
+let tm=null,wl=null;
+function stopTimer(msg){clearInterval(tm);tm=null;$('#go').textContent='Start';$('#go').classList.remove('alt');if(wl){wl.release().catch(()=>{});wl=null}if(msg){$('#phase').textContent=msg;$('#count').textContent='--'}}
+$('#go').onclick=async()=>{
+ if(tm){stopTimer('Stopped');return}
+ const n=k=>Math.max(0,Math.floor(+$('#'+k).value)||0),P={prep:n('prep'),hold:Math.max(1,n('hold')),rest:n('rest'),reps:Math.max(1,n('reps'))};
+ st.set('timer',P);
+ const plan=[];for(let i=1;i<=P.reps;i++){[['PREP',P.prep],['HOLD',P.hold],['REST',P.rest]].forEach(([p,d])=>{if(d>0)plan.push({p,d,i})})}
+ ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+ try{wl=await navigator.wakeLock.request('screen')}catch(e){}
+ let idx=-1,start=0,lastSec=null;
+ const next=()=>{idx++;if(idx>=plan.length){beep(600,.6);stopTimer('Done');$('#ring').className='ring';return false}
+  const s=plan[idx];start=performance.now();lastSec=null;$('#ring').className='ring '+s.p;$('#phase').textContent={PREP:'Prepare',HOLD:'Hold',REST:'Rest'}[s.p];$('#rep').textContent='Repeat '+s.i+' of '+P.reps;
+  if(s.p==='HOLD'){beep(900,.12);beep(1200,.25,.16)}else if(s.p==='REST')beep(450,.45);else beep(700,.15);return true};
+ $('#go').textContent='Stop';$('#go').classList.add('alt');
+ if(!next())return;
+ tm=setInterval(()=>{const s=plan[idx],left=s.d-(performance.now()-start)/1000;
+  if(left<=0){next();return}
+  const sec=Math.ceil(left);$('#count').textContent=sec;
+  if(sec!==lastSec){lastSec=sec;if(sec<=3&&sec>0&&performance.now()-start>400)beep(800,.07)}},100);
+};
+
+/* ---------- POSTURE ---------- */
+const D=Math.PI/180,mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const flat=(a,b)=>{let d=Math.atan2(b.y-a.y,b.x-a.x)/D;if(d>90)d-=180;if(d<-90)d+=180;return d};
+const hip=p=>mid(p[23],p[24]),scale=p=>dist(mid(p[11],p[12]),hip(p))||1;
+const shootW=p=>$('#hand').value==='right'?p[16]:p[15],freeW=p=>$('#hand').value==='right'?p[15]:p[16];
+const M={
+ head:{n:'Head tilt',u:'°',th:2,pts:[7,8],f:p=>flat(p[7],p[8])},
+ lean:{n:'Sideways body lean',u:'°',th:2,pts:[0,23,24],f:p=>{const h=hip(p),n=p[0];return Math.atan2(n.x-h.x,h.y-n.y)/D}},
+ hips:{n:'Hip tilt',u:'°',th:2,pts:[23,24],f:p=>flat(p[23],p[24])},
+ arm:{n:'Shooting-arm height',u:'% of torso',th:5,pts:[15,16],f:p=>(hip(p).y-shootW(p).y)/scale(p)*100},
+ free:{n:'Free-arm position',u:'% of torso',th:5,pts:[15,16],f:p=>(hip(p).y-freeW(p).y)/scale(p)*100},
+ shoulder:{n:'Shoulder tilt',u:'°',th:2,pts:[11,12],f:p=>flat(p[11],p[12])}
+};
+const TR=st.get('tracks',{head:1,lean:1,hips:1,arm:1,free:1,shoulder:0});
+$('#tracks').innerHTML=Object.keys(M).map(k=>`<label class="chk"><input type="checkbox" data-k="${k}" ${TR[k]?'checked':''}>${M[k].n}</label>`).join('');
+$('#tracks').onchange=e=>{TR[e.target.dataset.k]=e.target.checked?1:0;st.set('tracks',TR)};
+let pose,stream,live=false,rec=null,SS=st.get('sess',[]);
+$('#camBtn').onclick=async()=>{
+ if(live){live=false;stream&&stream.getTracks().forEach(t=>t.stop());$('#camBtn').textContent='Start camera';$('#recBtn').disabled=true;return}
+ try{
+  if(!pose){$('#pmsg').textContent='Loading the body tracker. This needs internet the first time.';
+   const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+   const lib=await import(V+'/vision_bundle.mjs');const fs=await lib.FilesetResolver.forVisionTasks(V+'/wasm');
+   pose=await lib.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'VIDEO',numPoses:1})}
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:$('#cam').value,width:{ideal:640},height:{ideal:480}},audio:false});
+  $('#vid').srcObject=stream;await $('#vid').play();live=true;$('#camBtn').textContent='Stop camera';$('#recBtn').disabled=false;$('#pmsg').textContent='Camera running. Stand so head to hips are visible.';loop();
+ }catch(e){$('#pmsg').textContent='Could not start: '+e.message+'. The camera needs https or localhost.'}
+};
+function loop(){if(!live)return;const v=$('#vid'),c=$('#cv');
+ if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;const x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+  const r=pose.detectForVideo(v,performance.now()),p=r.landmarks&&r.landmarks[0];
+  if(p){const on=Object.keys(M).filter(k=>TR[k]);const show=new Set(on.flatMap(k=>M[k].pts));x.fillStyle='#ffd23f';show.forEach(i=>{x.beginPath();x.arc(p[i].x*c.width,p[i].y*c.height,6,0,7);x.fill()});
+   if(rec){on.forEach(k=>{const val=M[k].f(p);if(isFinite(val))(rec[k]=rec[k]||[]).push(val)});rec.n++}}}
+ requestAnimationFrame(loop)}
+$('#recBtn').onclick=()=>{
+ if(!rec){rec={n:0};$('#recBtn').textContent='Stop and save';$('#pmsg').textContent='Recording. Hold your normal shooting position.';return}
+ const r=rec;rec=null;$('#recBtn').textContent='Record posture';
+ const stats={};Object.keys(r).filter(k=>k!=='n').forEach(k=>{const a=r[k];if(a.length<10)return;const m=a.reduce((s,v)=>s+v,0)/a.length;stats[k]={m,sd:Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length)}});
+ if(!Object.keys(stats).length){$('#pmsg').textContent='Not enough body data. Make sure you are fully in view and try again.';return}
+ SS.unshift({id:Date.now(),t:new Date().toLocaleString(),hand:$('#hand').value,stats,ref:false});if(!SS.some(s=>s.ref))SS[SS.length-1].ref=true;
+ st.set('sess',SS);$('#pmsg').textContent='Saved.';renderSess()};
+function cmp(a,b){return Object.keys(a.stats).filter(k=>b.stats[k]&&M[k]).map(k=>{const d=a.stats[k].m-b.stats[k].m,s0=b.stats[k].sd,s1=a.stats[k].sd,ch=Math.abs(d)>=M[k].th;
+  const stead=s0>0.01&&s1>s0*1.3?'less steady':s0>0.01&&s1<s0*.7?'steadier':'same steadiness';
+  return `<div>${M[k].n}: <span class="${ch?'warn':'good'}">${ch?'changed '+(d>0?'+':'')+d.toFixed(1)+M[k].u:'unchanged'}</span> <span class="mut">(${stead})</span></div>`}).join('')}
+function renderSess(){
+ if(!SS.length){$('#sess').innerHTML='<div class="mut">No sessions yet. Start the camera and press Record posture.</div>';return}
+ const ref=SS.find(s=>s.ref);
+ $('#sess').innerHTML=SS.map((s,i)=>{const prev=SS[i+1];let h='';
+  if(ref&&ref.id!==s.id)h+=`<div class="mut">Versus your reference:</div>${cmp(s,ref)}`;
+  if(prev&&(!ref||prev.id!==ref.id))h+=`<div class="mut" style="margin-top:4px">Versus the session before:</div>${cmp(s,prev)}`;
+  return `<div class="item ${s.ref?'ref':''}"><b>${esc(s.t)}</b> ${s.ref?'<span class="good">(reference)</span>':''}<div class="mut">${Object.keys(s.stats).map(k=>M[k]?M[k].n:k).join(', ')}</div>${h}
+  <div style="margin-top:6px;display:flex;gap:6px"><button class="btn alt sm" onclick="setRef(${s.id})">Set as reference</button><button class="btn alt sm" onclick="delS(${s.id})">Delete</button></div></div>`}).join('')}
+window.setRef=id=>{SS.forEach(s=>s.ref=s.id===id);st.set('sess',SS);renderSess()};
+window.delS=id=>{if(!confirm('Delete this session?'))return;SS=SS.filter(s=>s.id!==id);if(SS.length&&!SS.some(s=>s.ref))SS[SS.length-1].ref=true;st.set('sess',SS);renderSess()};
+renderSess();
+
+/* ---------- LOG ---------- */
+let LG=st.get('log',[]);
+const nowLocal=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};$('#ldt').value=nowLocal();
+$('#lsave').onclick=()=>{const g=parseFloat($('#lgr').value);
+ if(!$('#lsc').value&&isNaN(g)&&!$('#lnt').value){alert('Add a score, a group size or a note first.');return}
+ LG.push({id:Date.now(),dt:$('#ldt').value,score:$('#lsc').value,group:isNaN(g)?null:g,shots:$('#lsh').value,note:$('#lnt').value});
+ LG.sort((a,b)=>a.dt<b.dt?-1:1);st.set('log',LG);['lsc','lgr','lnt'].forEach(i=>$('#'+i).value='');$('#ldt').value=nowLocal();renderLog()};
+window.delL=id=>{if(!confirm('Delete this entry?'))return;LG=LG.filter(e=>e.id!==id);st.set('log',LG);renderLog()};
+function renderLog(){
+ const gs=LG.filter(e=>e.group!=null);
+ if(gs.length<2)$('#trend').textContent=gs.length?'Add one more group size to see the change.':'No group sizes yet.';
+ else{const avg=a=>a.reduce((s,e)=>s+e.group,0)/a.length,k=Math.min(3,Math.floor(gs.length/2)),before=avg(gs.slice(0,k)),after=avg(gs.slice(-k)),d=after-before;
+  $('#trend').innerHTML=`Average of your first ${k}: <b>${before.toFixed(1)} mm</b><br>Average of your latest ${k}: <b>${after.toFixed(1)} mm</b><br><span class="${d<=0?'good':'warn'}">${d<=0?'Smaller by ':'Larger by '}${Math.abs(d).toFixed(1)} mm</span> <span class="mut">Best ever: ${Math.min(...gs.map(e=>e.group)).toFixed(1)} mm</span>`}
+ $('#llist').innerHTML=LG.slice().reverse().map(e=>{const i=gs.indexOf(e),pv=i>0?gs[i-1]:null;
+  const ch=pv&&e.group!=null?` <span class="${e.group<=pv.group?'good':'warn'}">(${e.group<=pv.group?'smaller':'larger'} by ${Math.abs(e.group-pv.group).toFixed(1)} mm than before)</span>`:'';
+  return `<div class="card"><b>${esc(e.dt.replace('T',' '))}</b> <button class="btn alt sm" style="float:right" onclick="delL(${e.id})">Delete</button>
+  <div>${e.score?'Score: '+esc(e.score)+' ':''}${e.group!=null?'Group: '+e.group+' mm'+ch:''} <span class="mut">${esc(e.shots)} shots</span></div>${e.note?`<div class="mut">${esc(e.note)}</div>`:''}</div>`}).join('')}
+renderLog();
+$('#exp').onclick=()=>{const b=new Blob([JSON.stringify({log:LG,sessions:SS,timer:TS},null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='pistol-coach-backup.json';a.click()};
+</script></body></html>
