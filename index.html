@@ -56,7 +56,9 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
   <div class="stage" style="margin-top:10px"><video id="vid" playsinline muted></video><canvas id="cv"></canvas></div>
   <div class="mut" id="pmsg">Place the phone on a tripod in front of you, facing you, head to hips in view. Use only with an unloaded pistol.</div>
   <div id="live" class="mut" style="margin-top:6px"></div>
-  <div class="row2"><button class="btn" id="camBtn">Start camera</button><button class="btn alt" id="recBtn" disabled>Record</button></div>
+  <div class="row2"><div><label>Countdown before recording (s)</label><input id="rdelay" type="number" min="3" value="10"></div><div><label>Recording length (s)</label><input id="rlen" type="number" min="3" value="20"></div></div>
+  <label class="chk"><input type="checkbox" id="rings" checked>Show reference rings</label>
+  <div class="row2"><button class="btn" id="camBtn">Start camera</button><button class="btn alt" id="recBtn" disabled>Start recording</button></div>
  </div>
  <div class="card"><b>Barrel dot</b>
   <div class="mut">Stick a small bright sticker (orange, green or pink works best) on the front of the barrel where the camera sees it. Start the camera, then tap the sticker on the video. The orange line shows how the barrel moves.</div>
@@ -127,7 +129,7 @@ const TR=st.get('tracks2',{head:1,lean:1,hips:1,arm:0,free:0,shoulder:0});
 $('#tracks').innerHTML=Object.keys(M).map(k=>`<label class="chk"><input type="checkbox" data-k="${k}" ${TR[k]?'checked':''}>${M[k].n}</label>`).join('');
 $('#tracks').onchange=e=>{TR[e.target.dataset.k]=e.target.checked?1:0;st.set('tracks2',TR)};
 const PI_=[0,7,8,11,12,23,24];
-let pose,stream,live=false,rec=null,SS=st.get('sess',[]),bd=null,bp=null,trail=[],cur={},lastUi=0;
+let pose,stream,live=false,rec=null,SS=st.get('sess',[]),bd=null,bp=null,trail=[],cur={},lastUi=0,ptr={},rs=null;
 const oc=document.createElement('canvas'),ocx=oc.getContext('2d',{willReadFrequently:true});
 function prep(v){const w=320,h=Math.round(320*v.videoHeight/v.videoWidth);if(oc.width!==w||oc.height!==h){oc.width=w;oc.height=h}ocx.drawImage(v,0,0,w,h);return[w,h]}
 function findDot(v){const[w,h]=prep(v),R=32;
@@ -156,38 +158,52 @@ function loop(){if(!live)return;const v=$('#vid'),c=$('#cv');
  if(v.videoWidth){const W=c.width=v.videoWidth,H=c.height=v.videoHeight,x=c.getContext('2d'),now=performance.now();
   const lm=pose.detectForVideo(v,now).landmarks,p=lm&&lm[0],on=Object.keys(M).filter(k=>TR[k]),ref=SS.find(s=>s.ref);
   if(p){const h=hip(p),sc=scale(p);
-   if(ref&&ref.pts){x.strokeStyle='#4fd1ff';x.lineWidth=3;PI_.filter(i=>(i!==11&&i!==12)||TR.shoulder).forEach(i=>{const q=ref.pts[i];if(q){x.beginPath();x.arc((h.x+q[0]*sc)*W,(h.y+q[1]*sc)*H,11,0,7);x.stroke()}})}
-   x.fillStyle='#ffd23f';new Set(on.flatMap(k=>M[k].pts)).forEach(i=>{x.beginPath();x.arc(p[i].x*W,p[i].y*H,6,0,7);x.fill()});
+   if(ref&&ref.pts&&$('#rings').checked){x.strokeStyle='#4fd1ff';x.lineWidth=3;PI_.filter(i=>(i!==11&&i!==12)||TR.shoulder).forEach(i=>{const q=ref.pts[i];if(q){x.beginPath();x.arc((h.x+q[0]*sc)*W,(h.y+q[1]*sc)*H,11,0,7);x.stroke()}})}
+   new Set(on.flatMap(k=>M[k].pts)).forEach(i=>{const a=ptr[i]=ptr[i]||[];a.push({x:p[i].x,y:p[i].y});if(a.length>(rec?600:70))a.shift();
+    x.lineWidth=2;for(let j=1;j<a.length;j++){x.strokeStyle='rgba(255,210,63,'+(j/a.length).toFixed(2)+')';x.beginPath();x.moveTo(a[j-1].x*W,a[j-1].y*H);x.lineTo(a[j].x*W,a[j].y*H);x.stroke()}
+    x.fillStyle='#ffd23f';x.beginPath();x.arc(p[i].x*W,p[i].y*H,6,0,7);x.fill()});
    on.forEach(k=>{const val=M[k].f(p);if(isFinite(val)){cur[k]=cur[k]==null?val:cur[k]*.85+val*.15;if(rec)(rec[k]=rec[k]||[]).push(val)}});
-   if(rec)PI_.forEach(i=>{const a=rec.ps[i]=rec.ps[i]||[0,0,0];a[0]+=(p[i].x-h.x)/sc;a[1]+=(p[i].y-h.y)/sc;a[2]++})}
+   if(rec){PI_.forEach(i=>{const a=rec.ps[i]=rec.ps[i]||[0,0,0];a[0]+=(p[i].x-h.x)/sc;a[1]+=(p[i].y-h.y)/sc;a[2]++});rec.hd.push({x:p[0].x*100,y:p[0].y*100*H/W,t:now});rec.hm.push({x:h.x*100,y:h.y*100*H/W,t:now})}}
   if(bd&&$('#btrack').checked){const d=findDot(v);if(d){const pt={x:d.x/320*100,y:d.y/320*100,t:now};trail.push(pt);if(trail.length>90)trail.shift();if(rec)rec.b.push(pt)}}
   const tr=rec&&rec.b.length>1?rec.b.slice(-250):trail;
   if(tr.length>1){x.strokeStyle='#ff7a1a';x.lineWidth=2;x.beginPath();tr.forEach((q,i)=>{const X=q.x/100*W,Y=q.y/100*W;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke()}
   if(bp){x.strokeStyle='#ff7a1a';x.lineWidth=3;x.beginPath();x.arc(bp.x/320*W,bp.y/320*W,10,0,7);x.stroke()}
   if(now-lastUi>300){lastUi=now;
    $('#live').innerHTML=!ref||!ref.pts?'Record a session, then set it as your reference. It will then appear as blue rings to line up with, with live numbers here.':
-   on.filter(k=>ref.stats[k]&&cur[k]!=null).map(k=>{const d=cur[k]-ref.stats[k].m,ok=Math.abs(d)<M[k].th;return `<div class="${ok?'good':'warn'}">${M[k].n}: ${d>0?'+':''}${d.toFixed(1)}${M[k].u} ${ok?'matches reference':'off from reference'}</div>`}).join('')||'No tracked items match the reference session.'}}
+   on.filter(k=>ref.stats[k]&&cur[k]!=null).map(k=>{const d=cur[k]-ref.stats[k].m,ok=Math.abs(d)<M[k].th;return `<div class="${ok?'good':'warn'}">${M[k].n}: ${d>0?'+':''}${d.toFixed(1)}${M[k].u} ${ok?'matches reference':'off from reference'}</div>`}).join('')||'No tracked items match the reference session.'}tickRec(now,x,W,H)}
  requestAnimationFrame(loop)}
 function barrelStats(b){if(b.length<15)return null;const mx=b.reduce((s,q)=>s+q.x,0)/b.length,my=b.reduce((s,q)=>s+q.y,0)/b.length;
  const rs=b.map(q=>Math.hypot(q.x-mx,q.y-my)).sort((a,c)=>a-c),r=rs[Math.max(0,Math.floor(rs.length*.95)-1)];
  const step=Math.max(1,Math.floor(b.length/120));return{r:+r.toFixed(3),n:b.length,tr:b.filter((q,i)=>i%step===0).map(q=>[+(q.x-mx).toFixed(2),+(q.y-my).toFixed(2)])}}
-$('#recBtn').onclick=()=>{
- if(!rec){rec={ps:{},b:[]};$('#recBtn').textContent='Stop and save';$('#pmsg').textContent='Recording. Hold your normal shooting position.';return}
- const r=rec;rec=null;$('#recBtn').textContent='Record';
+const RS=st.get('recset',{d:10,l:20});$('#rdelay').value=RS.d;$('#rlen').value=RS.l;
+function tickRec(now,x,W,H){if(!rs)return;const el=(now-rs.t0)/1000;let txt='',big=true;
+ if(rs.m==='count'){const left=rs.d-el;
+  if(left<=0){rs.m='rec';rs.t0=now;rs.last=null;rec={ps:{},b:[],hd:[],hm:[]};cur={};trail=[];ptr={};beep(900,.12);beep(1200,.25,.16);$('#recBtn').textContent='Stop and save';$('#pmsg').textContent='Recording. Hold your normal shooting position.';return}
+  const n=Math.ceil(left);if(n!==rs.last){rs.last=n;beep(n<=3?950:600,.08)}txt=String(n)}
+ else{const left=rs.l-el;if(left<=0){endRec();return}txt='REC '+Math.ceil(left);big=false}
+ x.textAlign=big?'center':'left';x.font='bold '+Math.round(big?W/4:W/12)+'px system-ui';x.lineWidth=8;x.strokeStyle='#000';x.fillStyle=big?'#fff':'#ff5a4a';
+ const X=big?W/2:W*.04,Y=big?H*.6:H*.14;x.strokeText(txt,X,Y);x.fillText(txt,X,Y)}
+function endRec(){const r=rec;rec=null;rs=null;$('#recBtn').textContent='Start recording';beep(500,.5);if(!r)return;
  const stats={};Object.keys(r).filter(k=>M[k]).forEach(k=>{const a=r[k];if(a.length<10)return;const m=a.reduce((s,v)=>s+v,0)/a.length;stats[k]={m,sd:Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length)}});
  const pts={};Object.keys(r.ps).forEach(i=>{const a=r.ps[i];pts[i]=[a[0]/a[2],a[1]/a[2]]});
- const barrel=barrelStats(r.b),hasP=Object.keys(stats).length>0;
- if(!hasP&&!barrel){$('#pmsg').textContent='Not enough data. Make sure you are in view and the barrel dot is tracked, then try again.';return}
- SS.unshift({id:Date.now(),t:new Date().toLocaleString(),stats,pts:hasP?pts:null,barrel,ref:false});
+ const barrel=barrelStats(r.b),head=barrelStats(r.hd),hipp=barrelStats(r.hm),hasP=Object.keys(stats).length>0;
+ if(!hasP&&!barrel){$('#pmsg').textContent='Not enough data. Make sure you stayed in view and the barrel dot was tracked, then try again.';return}
+ SS.unshift({id:Date.now(),t:new Date().toLocaleString(),stats,pts:hasP?pts:null,barrel,head:hasP?head:null,hipp:hasP?hipp:null,ref:false});
  if(!SS.some(s=>s.ref))SS[0].ref=true;
- st.set('sess',SS);$('#pmsg').textContent='Saved.'+(barrel?' Hold area radius '+barrel.r+'.':'');renderSess()};
+ st.set('sess',SS);$('#pmsg').textContent='Saved. Scroll down to Sessions to see the result.';renderSess()}
+$('#recBtn').onclick=()=>{
+ if(rs&&rs.m==='rec'){endRec();return}
+ if(rs){rs=null;$('#recBtn').textContent='Start recording';$('#pmsg').textContent='Cancelled.';return}
+ const d=Math.max(3,+$('#rdelay').value||10),l=Math.max(3,+$('#rlen').value||20);st.set('recset',{d,l});
+ beep(700,.1);rs={m:'count',t0:performance.now(),d,l,last:null};$('#recBtn').textContent='Cancel';$('#pmsg').textContent='Step back into your shooting position. Recording starts when the countdown ends.'};
 function cmp(a,b){return Object.keys(a.stats).filter(k=>b.stats[k]&&M[k]).map(k=>{const d=a.stats[k].m-b.stats[k].m,s0=b.stats[k].sd,s1=a.stats[k].sd,ch=Math.abs(d)>=M[k].th;
  const sd=s0>0.01&&s1>s0*1.3?'less steady':s0>0.01&&s1<s0*.7?'steadier':'same steadiness';
  return `<div>${M[k].n}: <span class="${ch?'warn':'good'}">${ch?'changed '+(d>0?'+':'')+d.toFixed(1)+M[k].u:'unchanged'}</span> <span class="mut">(${sd})</span></div>`}).join('')}
-function cmpB(a,b){if(!a.barrel||!b.barrel)return'';const q=(a.barrel.r-b.barrel.r)/b.barrel.r;
- return `<div>Barrel hold area: <span class="${q<=-.1?'good':q>=.1?'warn':''}">${Math.abs(q)<.1?'about the same':Math.abs(q*100).toFixed(0)+'% '+(q<0?'smaller (steadier)':'larger (less steady)')}</span></div>`}
-function svg(s,ref){const mk=(b,col,w)=>b?`<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" points="${b.tr.map(q=>q.join(',')).join(' ')}"/><circle r="${b.r}" fill="none" stroke="${col}" stroke-width=".05" stroke-dasharray=".2 .15"/>`:'';
- return `<svg viewBox="-5 -5 10 10" width="130" height="130" style="background:var(--bg);border-radius:8px;border:1px solid var(--line)"><path d="M-5 0H5M0 -5V5" stroke="var(--line)" stroke-width=".05"/>${ref&&ref!==s?mk(ref.barrel,'var(--mute)',.05):''}${mk(s.barrel,'var(--green)',.08)}</svg>`}
+function cmpR(a,b,k,lab){if(!a[k]||!b[k])return'';const q=(a[k].r-b[k].r)/b[k].r;
+ return `<div>${lab}: <span class="${q<=-.1?'good':q>=.1?'warn':''}">${Math.abs(q)<.1?'about the same':Math.abs(q*100).toFixed(0)+'% '+(q<0?'smaller (steadier)':'larger (less steady)')}</span></div>`}
+const cmpA=(a,b)=>cmpR(a,b,'barrel','Barrel hold area')+cmpR(a,b,'head','Head movement')+cmpR(a,b,'hipp','Hip movement');
+function pic(s,ref){const mk=(b,col,w)=>b?`<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" points="${b.tr.map(q=>q.join(',')).join(' ')}"/><circle r="${b.r}" fill="none" stroke="${col}" stroke-width=".05" stroke-dasharray=".2 .15"/>`:'';
+ return `<svg viewBox="-5 -5 10 10" width="130" height="130" style="background:var(--bg);border-radius:8px;border:1px solid var(--line)"><path d="M-5 0H5M0 -5V5" stroke="var(--line)" stroke-width=".05"/>${ref&&ref!==s?mk(ref.barrel,'var(--mute)',.05):''}${mk(s.head,'#3b82f6',.08)}${mk(s.hipp,'#c27a1a',.08)}${mk(s.barrel,'var(--green)',.08)}</svg>`}
 function spark(){const a=SS.filter(s=>s.barrel).slice().reverse().map(s=>s.barrel.r);
  if(a.length<2){$('#spark').textContent=a.length?'Record one more session with the barrel dot to see progress.':'No barrel data yet.';return}
  const mx=Math.max(...a),mn=Math.min(...a),sp=(mx-mn)||1,pts=a.map((v,i)=>`${(i/(a.length-1)*100).toFixed(1)},${(36-(v-mn)/sp*32).toFixed(1)}`).join(' ');
@@ -196,10 +212,10 @@ function renderSess(){spark();
  if(!SS.length){$('#sess').innerHTML='<div class="mut">No sessions yet. Start the camera and press Record.</div>';return}
  const ref=SS.find(s=>s.ref);
  $('#sess').innerHTML=SS.map((s,i)=>{const prev=SS[i+1];let h='';
-  if(ref&&ref.id!==s.id)h+=`<div class="mut">Versus your reference:</div>${cmp(s,ref)}${cmpB(s,ref)}`;
-  if(prev&&(!ref||prev.id!==ref.id))h+=`<div class="mut" style="margin-top:4px">Versus the session before:</div>${cmp(s,prev)}${cmpB(s,prev)}`;
+  if(ref&&ref.id!==s.id)h+=`<div class="mut">Versus your reference:</div>${cmp(s,ref)}${cmpA(s,ref)}`;
+  if(prev&&(!ref||prev.id!==ref.id))h+=`<div class="mut" style="margin-top:4px">Versus the session before:</div>${cmp(s,prev)}${cmpA(s,prev)}`;
   return `<div class="item ${s.ref?'ref':''}"><b>${esc(s.t)}</b> ${s.ref?'<span class="good">(reference)</span>':''}
-  ${s.barrel?`<div style="display:flex;gap:10px;align-items:center;margin:6px 0">${svg(s,ref)}<div>Hold area radius <b>${s.barrel.r}</b><div class="mut">${s.barrel.n} frames</div></div></div>`:''}${h}
+  ${(s.barrel||s.head||s.hipp)?`<div style="display:flex;gap:10px;align-items:center;margin:6px 0">${pic(s,ref)}<div>${s.barrel?`Barrel radius <b>${s.barrel.r}</b><br>`:''}${s.head?`Head radius <b>${s.head.r}</b><br>`:''}${s.hipp?`Hip radius <b>${s.hipp.r}</b>`:''}<div class="mut">Smaller is steadier. Green barrel, blue head, amber hips, grey is the reference barrel.</div></div></div>`:''}${h}
   <div style="margin-top:6px;display:flex;gap:6px">${s.ref?'':`<button class="btn alt sm" data-a="ref" data-id="${s.id}">Set as reference</button>`}<button class="btn alt sm" data-a="del" data-id="${s.id}">Delete</button></div></div>`}).join('')}
 $('#sess').onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=+b.dataset.id;
  if(b.dataset.a==='ref'){SS.forEach(s=>s.ref=s.id===id);st.set('sess',SS);renderSess();$('#pmsg').textContent='Reference changed.'}
