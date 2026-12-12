@@ -31,6 +31,12 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
 .mut{color:var(--mute);font-size:.85rem}.good{color:var(--ok)}.warn{color:var(--bad)}
 .ref{border-left:4px solid var(--green);padding-left:8px}
+.lv{margin:10px 0}.lvn{font-weight:600;font-size:.92rem;margin-bottom:3px}
+.tube{position:relative;height:36px;border:2px solid var(--line);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(0,0,0,.05) 60%,rgba(255,255,255,.15)),var(--bg)}
+.zone{position:absolute;left:40%;width:20%;top:0;bottom:0;background:rgba(47,122,74,.22);border-inline:2px solid var(--ok)}
+.bub{position:absolute;top:5px;width:34px;height:22px;border-radius:50%;box-shadow:inset 0 -3px 5px rgba(0,0,0,.25),inset 0 3px 4px rgba(255,255,255,.55);transition:left .15s linear,background .2s}
+.bub.ok{background:var(--ok)}.bub.off{background:var(--bad)}
+.lvl{display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--mute);margin-top:2px}.lvl b{font-size:.9rem}
 </style></head><body>
 <h1>Pistol Coach</h1>
 <nav><button data-t="timer" class="on">Timer</button><button data-t="posture">Posture</button><button data-t="log">Log</button></nav>
@@ -67,7 +73,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
   <div id="bmsg" class="mut">No dot picked yet.</div></div>
  <div class="card"><b>What to track</b><div class="mut">Untick anything you do not want judged. Shoulders are off. Arm items are off because the pistol hides the hands from the front.</div><div id="tracks"></div></div>
  <div class="card"><b>Barrel hold area over time</b><div id="spark" class="mut"></div></div>
- <div class="card"><b>Sessions</b><div class="mut">Your reference session shows as blue rings on the live video. Move until your dots sit inside the rings to stand the same way. Picture: grey is the reference barrel path, green is that session.</div><div id="sess"></div></div>
+ <div class="card"><b>Sessions</b><div class="mut">Your reference session shows as blue rings on the live video. Move until your dots sit inside the rings, and keep the level bubbles in the green. Picture: grey is the reference barrel path, green is that session.</div><div id="sess"></div></div>
 </section>
 
 <section id="log">
@@ -129,7 +135,7 @@ const TR=st.get('tracks2',{head:1,lean:1,hips:1,arm:0,free:0,shoulder:0});
 $('#tracks').innerHTML=Object.keys(M).map(k=>`<label class="chk"><input type="checkbox" data-k="${k}" ${TR[k]?'checked':''}>${M[k].n}</label>`).join('');
 $('#tracks').onchange=e=>{TR[e.target.dataset.k]=e.target.checked?1:0;st.set('tracks2',TR)};
 const PI_=[0,7,8,11,12,23,24];
-let pose,stream,live=false,rec=null,SS=st.get('sess',[]),bd=null,bp=null,trail=[],cur={},lastUi=0,ptr={},rs=null;
+let pose,stream,live=false,rec=null,SS=st.get('sess',[]),bd=null,bp=null,trail=[],cur={},lastUi=0,ptr={},rs=null,liveSig='';
 const oc=document.createElement('canvas'),ocx=oc.getContext('2d',{willReadFrequently:true});
 function prep(v){const w=320,h=Math.round(320*v.videoHeight/v.videoWidth);if(oc.width!==w||oc.height!==h){oc.width=w;oc.height=h}ocx.drawImage(v,0,0,w,h);return[w,h]}
 function findDot(v){const[w,h]=prep(v),R=32;
@@ -168,9 +174,11 @@ function loop(){if(!live)return;const v=$('#vid'),c=$('#cv');
   const tr=rec&&rec.b.length>1?rec.b.slice(-250):trail;
   if(tr.length>1){x.strokeStyle='#ff7a1a';x.lineWidth=2;x.beginPath();tr.forEach((q,i)=>{const X=q.x/100*W,Y=q.y/100*W;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke()}
   if(bp){x.strokeStyle='#ff7a1a';x.lineWidth=3;x.beginPath();x.arc(bp.x/320*W,bp.y/320*W,10,0,7);x.stroke()}
-  if(now-lastUi>300){lastUi=now;
-   $('#live').innerHTML=!ref||!ref.pts?'Record a session, then set it as your reference. It will then appear as blue rings to line up with, with live numbers here.':
-   on.filter(k=>ref.stats[k]&&cur[k]!=null).map(k=>{const d=cur[k]-ref.stats[k].m,ok=Math.abs(d)<M[k].th;return `<div class="${ok?'good':'warn'}">${M[k].n}: ${d>0?'+':''}${d.toFixed(1)}${M[k].u} ${ok?'matches reference':'off from reference'}</div>`}).join('')||'No tracked items match the reference session.'}tickRec(now,x,W,H)}
+  if(now-lastUi>120){lastUi=now;
+   const ks=on.filter(k=>cur[k]!=null),T=k=>ref&&ref.stats[k]?ref.stats[k].m:0,sig=ks.join()+(ref?ref.id:'');
+   if(sig!==liveSig){liveSig=sig;$('#live').innerHTML=ks.length?`<div class="mut">Keep each bubble inside the green zone (${ref?'your reference':'level'}).</div>`+ks.map(k=>tubeHTML(k,'L',0)).join(''):'Step into view so the camera can see you.'}
+   ks.forEach(k=>setTube('L',k,cur[k]-T(k)))}
+  tickRec(now,x,W,H)}
  requestAnimationFrame(loop)}
 function barrelStats(b){if(b.length<15)return null;const mx=b.reduce((s,q)=>s+q.x,0)/b.length,my=b.reduce((s,q)=>s+q.y,0)/b.length;
  const rs=b.map(q=>Math.hypot(q.x-mx,q.y-my)).sort((a,c)=>a-c),r=rs[Math.max(0,Math.floor(rs.length*.95)-1)];
@@ -196,9 +204,14 @@ $('#recBtn').onclick=()=>{
  if(rs){rs=null;$('#recBtn').textContent='Start recording';$('#pmsg').textContent='Cancelled.';return}
  const d=Math.max(3,+$('#rdelay').value||10),l=Math.max(3,+$('#rlen').value||20);st.set('recset',{d,l});
  beep(700,.1);rs={m:'count',t0:performance.now(),d,l,last:null};$('#recBtn').textContent='Cancel';$('#pmsg').textContent='Step back into your shooting position. Recording starts when the countdown ends.'};
-function cmp(a,b){return Object.keys(a.stats).filter(k=>b.stats[k]&&M[k]).map(k=>{const d=a.stats[k].m-b.stats[k].m,s0=b.stats[k].sd,s1=a.stats[k].sd,ch=Math.abs(d)>=M[k].th;
+function tv(k,d){const m=M[k],x=Math.max(-1,Math.min(1,d/(m.th*5))),ok=Math.abs(d)<m.th,deg=m.u==='°';
+ return{l:'calc('+(50+x*46).toFixed(1)+'% - 17px)',ok,t:ok?'In the green':deg?(d>0?'Tilting to your left':'Tilting to your right'):(d>0?'Too high':'Too low')}}
+function tubeHTML(k,id,d){const m=M[k],v=tv(k,d),lb=m.u==='°'?['your right','your left']:['lower','higher'];
+ return `<div class="lv"><div class="lvn">${m.n}</div><div class="tube"><div class="zone"></div><div class="bub ${v.ok?'ok':'off'}" id="b_${id}_${k}" style="left:${v.l}"></div></div><div class="lvl"><span>${lb[0]}</span><b id="s_${id}_${k}" class="${v.ok?'good':'warn'}">${v.t}</b><span>${lb[1]}</span></div></div>`}
+function setTube(id,k,d){const v=tv(k,d),b=$('#b_'+id+'_'+k),t=$('#s_'+id+'_'+k);if(!b)return;b.style.left=v.l;b.className='bub '+(v.ok?'ok':'off');t.textContent=v.t;t.className=v.ok?'good':'warn'}
+function cmp(a,b,id){return Object.keys(a.stats).filter(k=>b.stats[k]&&M[k]).map(k=>{const d=a.stats[k].m-b.stats[k].m,s0=b.stats[k].sd,s1=a.stats[k].sd,v=tv(k,d);
  const sd=s0>0.01&&s1>s0*1.3?'less steady':s0>0.01&&s1<s0*.7?'steadier':'same steadiness';
- return `<div>${M[k].n}: <span class="${ch?'warn':'good'}">${ch?'changed '+(d>0?'+':'')+d.toFixed(1)+M[k].u:'unchanged'}</span> <span class="mut">(${sd})</span></div>`}).join('')}
+ return (id?tubeHTML(k,id,d):`<div>${M[k].n}: <span class="${v.ok?'good':'warn'}">${v.ok?'same as before':v.t.toLowerCase()}</span> <span class="mut">(${sd})</span></div>`)+(id?`<div class="mut" style="margin:-2px 0 4px">Steadiness: ${sd}</div>`:'')}).join('')}
 function cmpR(a,b,k,lab){if(!a[k]||!b[k])return'';const q=(a[k].r-b[k].r)/b[k].r;
  return `<div>${lab}: <span class="${q<=-.1?'good':q>=.1?'warn':''}">${Math.abs(q)<.1?'about the same':Math.abs(q*100).toFixed(0)+'% '+(q<0?'smaller (steadier)':'larger (less steady)')}</span></div>`}
 const cmpA=(a,b)=>cmpR(a,b,'barrel','Barrel hold area')+cmpR(a,b,'head','Head movement')+cmpR(a,b,'hipp','Hip movement');
@@ -212,7 +225,7 @@ function renderSess(){spark();
  if(!SS.length){$('#sess').innerHTML='<div class="mut">No sessions yet. Start the camera and press Record.</div>';return}
  const ref=SS.find(s=>s.ref);
  $('#sess').innerHTML=SS.map((s,i)=>{const prev=SS[i+1];let h='';
-  if(ref&&ref.id!==s.id)h+=`<div class="mut">Versus your reference:</div>${cmp(s,ref)}${cmpA(s,ref)}`;
+  if(ref&&ref.id!==s.id)h+=`<div class="mut">Versus your reference:</div>${cmp(s,ref,'R'+s.id)}${cmpA(s,ref)}`;
   if(prev&&(!ref||prev.id!==ref.id))h+=`<div class="mut" style="margin-top:4px">Versus the session before:</div>${cmp(s,prev)}${cmpA(s,prev)}`;
   return `<div class="item ${s.ref?'ref':''}"><b>${esc(s.t)}</b> ${s.ref?'<span class="good">(reference)</span>':''}
   ${(s.barrel||s.head||s.hipp)?`<div style="display:flex;gap:10px;align-items:center;margin:6px 0">${pic(s,ref)}<div>${s.barrel?`Barrel radius <b>${s.barrel.r}</b><br>`:''}${s.head?`Head radius <b>${s.head.r}</b><br>`:''}${s.hipp?`Hip radius <b>${s.hipp.r}</b>`:''}<div class="mut">Smaller is steadier. Green barrel, blue head, amber hips, grey is the reference barrel.</div></div></div>`:''}${h}
