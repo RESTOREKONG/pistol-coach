@@ -50,6 +50,7 @@ input[type=range]{padding:0;accent-color:var(--green)}
 .bub{position:absolute;top:3px;width:24px;height:13px;border-radius:50%;box-shadow:inset 0 -2px 3px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.55);transition:left .15s linear,background .2s}
 .bub.ok{background:var(--ok)}.bub.off{background:var(--bad)}
 .lvl{display:flex;justify-content:space-between;font-size:.64rem;color:var(--mute);margin-top:2px}
+[hidden]{display:none!important}.tg{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
 </style></head><body>
 <header class="top"><svg class="logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="11"/><circle cx="20" cy="20" r="5" fill="currentColor"/></svg><div><h1>Pistol Coach</h1><div class="sub">10 m air pistol training</div></div></header>
 <nav>
@@ -82,8 +83,10 @@ input[type=range]{padding:0;accent-color:var(--green)}
   <div id="live" class="mut" style="margin-top:6px"></div>
   <div class="row2"><div><label>Countdown before recording (s)</label><input id="rdelay" type="number" min="3" value="10"></div><div><label>Recording length (s)</label><input id="rlen" type="number" min="3" value="20"></div></div>
   <label class="chk"><input type="checkbox" id="rings" checked>Show reference rings</label>
+  <label class="chk"><input type="checkbox" id="speak" checked>Say the result out loud after each recording</label>
   <div class="row2"><button class="btn" id="camBtn">Start camera</button><button class="btn alt" id="recBtn" disabled>Start recording</button></div>
  </div>
+ <div class="card" id="result" hidden></div>
  <div class="card"><b>Barrel dot</b>
   <div class="mut">Stick a small bright sticker (orange, green or pink works best) on the front of the barrel where the camera sees it. Start the camera, then tap the sticker on the video. The orange line shows how the barrel moves.</div>
   <label class="chk"><input type="checkbox" id="btrack" checked>Track barrel dot</label>
@@ -202,11 +205,34 @@ function loop(){if(!live)return;const v=$('#vid'),c=$('#cv');if(v.currentTime===
    const ks=on.filter(k=>cur[k]!=null),T=k=>ref&&ref.stats[k]?ref.stats[k].m:0,sig=ks.join()+(ref?ref.id:'');
    if(sig!==liveSig){liveSig=sig;$('#live').innerHTML=ks.length?`<div class="mut">Keep each bubble inside the green zone (${ref?'your reference':'level'}).</div>`+ks.map(k=>tubeHTML(k,'L',0)).join(''):'Step into view so the camera can see you.'}
    ks.forEach(k=>setTube('L',k,cur[k]-T(k)))}
-  tickRec(now,x,W,H)}
+  tickRec(now,x,W,H);drawFlash(now,x,W,H)}
  requestAnimationFrame(loop)}
 function barrelStats(b){if(b.length<15)return null;const mx=b.reduce((s,q)=>s+q.x,0)/b.length,my=b.reduce((s,q)=>s+q.y,0)/b.length;
  const rs=b.map(q=>Math.hypot(q.x-mx,q.y-my)).sort((a,c)=>a-c),r=rs[Math.max(0,Math.floor(rs.length*.95)-1)];
  const step=Math.max(1,Math.floor(b.length/120));return{r:+r.toFixed(3),n:b.length,tr:b.filter((q,i)=>i%step===0).map(q=>[+(q.x-mx).toFixed(2),+(q.y-my).toFixed(2)])}}
+let flash=null;
+$('#speak').checked=st.get('speak',true);$('#speak').onchange=()=>st.set('speak',$('#speak').checked);
+const say=t=>{if(!$('#speak').checked)return;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}catch(e){}};
+function fig(s,ref){const L=(o,col,w)=>{if(!o||!o.pts)return'';const g=i=>o.pts[i],seg=(a,b)=>g(a)&&g(b)?`<line x1="${g(a)[0]}" y1="${g(a)[1]}" x2="${g(b)[0]}" y2="${g(b)[1]}"/>`:'';
+  const sp=g(0)?`<line x1="0" y1="0" x2="${g(0)[0]}" y2="${g(0)[1]}"/><circle cx="${g(0)[0]}" cy="${g(0)[1]}" r=".14" fill="${col}" stroke="none"/>`:'';
+  return `<g stroke="${col}" stroke-width="${w}" stroke-linecap="round" fill="none">${seg(23,24)}${seg(7,8)}${TR.shoulder?seg(11,12):''}${sp}</g>`};
+ return `<svg viewBox="-1.5 -2.4 3 2.8" width="150" height="140" style="flex:none;background:var(--bg);border-radius:12px;border:1px solid var(--line)">${ref?L(ref,'var(--prep)',.05):''}${L(s,'var(--rest)',.06)}</svg>`}
+function showResult(ns){
+ const ref=SS.find(s=>s.ref),cmpOK=ref&&ref.id!==ns.id,r=cmpOK?Object.keys(ns.stats).filter(k=>ref.stats[k]&&M[k]).map(k=>{const d=ns.stats[k].m-ref.stats[k].m;return{k,d,v:tv(k,d)}}):[];
+ const bad=r.filter(x=>!x.v.ok).sort((a,b)=>Math.abs(b.d)/M[b.k].th-Math.abs(a.d)/M[a.k].th),n=r.length;
+ let head,col,sub,spk;
+ if(!cmpOK){head='Saved as your reference';col='#2a9d62';sub='Next recordings will be compared with this posture.';spk='Saved as your reference posture.'}
+ else if(!n){head='Saved';col='#d08a1e';sub='No body data to compare. Stay in view of the camera.';spk='Saved, but I could not compare your posture.'}
+ else if(!bad.length){head='Posture matches';col='#2a9d62';sub='All '+n+' tracked items are in the green.';spk='Posture matches your reference.';beep(800,.12,.6);beep(1100,.2,.78)}
+ else{const w=bad[0],near=n-bad.length>=n/2;head=near?'Close':'Off the reference';col=near?'#d08a1e':'#d1493a';sub=M[w.k].n+': '+w.v.t;spk=(near?'Close. ':'Posture is off. ')+sub+'.';beep(near?600:400,.3,.6)}
+ flash={head,sub,col,until:performance.now()+10000};
+ const el=$('#result');el.hidden=false;
+ el.innerHTML=`<b>Last recording</b><div style="font-size:1.35rem;font-weight:800;color:${col}">${head}</div><div class="mut">${esc(sub)}</div><div style="display:flex;gap:12px;align-items:center;margin:10px 0">${fig(ns,cmpOK?ref:null)}<div class="mut">${cmpOK?'Blue is your reference, amber is this recording.':'This is how you stood.'}</div></div>${cmpOK?`<div class="tg">${r.map(x=>tubeHTML(x.k,'Z',x.d)).join('')}</div>${cmpA(ns,ref)}`:''}`;
+ setTimeout(()=>say(spk),1200)}
+function drawFlash(now,x,W,H){if(!flash)return;if(now>flash.until){flash=null;return}
+ const h=H*.34,y=H*.33;x.fillStyle='rgba(0,0,0,.74)';x.fillRect(0,y,W,h);x.textAlign='center';
+ x.fillStyle=flash.col;x.font='bold '+Math.round(W/9)+'px system-ui';x.fillText(flash.head,W/2,y+h*.5);
+ x.fillStyle='#fff';x.font='600 '+Math.round(W/24)+'px system-ui';x.fillText(flash.sub,W/2,y+h*.8)}
 const RS=st.get('recset',{d:10,l:20});$('#rdelay').value=RS.d;$('#rlen').value=RS.l;
 function tickRec(now,x,W,H){if(!rs)return;const el=(now-rs.t0)/1000;let txt='',big=true;
  if(rs.m==='count'){const left=rs.d-el;
@@ -220,9 +246,9 @@ function endRec(){const r=rec;rec=null;rs=null;$('#recBtn').textContent='Start r
  const pts={};Object.keys(r.ps).forEach(i=>{const a=r.ps[i];pts[i]=[a[0]/a[2],a[1]/a[2]]});
  const barrel=barrelStats(r.b),head=barrelStats(r.hd),hipp=barrelStats(r.hm),hasP=Object.keys(stats).length>0;
  if(!hasP&&!barrel){$('#pmsg').textContent='Not enough data. Make sure you stayed in view and the barrel dot was tracked, then try again.';return}
- SS.unshift({id:Date.now(),t:new Date().toLocaleString(),stats,pts:hasP?pts:null,barrel,head:hasP?head:null,hipp:hasP?hipp:null,ref:false});
+ const ns={id:Date.now(),t:new Date().toLocaleString(),stats,pts:hasP?pts:null,barrel,head:hasP?head:null,hipp:hasP?hipp:null,ref:false};SS.unshift(ns);
  if(!SS.some(s=>s.ref))SS[0].ref=true;
- st.set('sess',SS);$('#pmsg').textContent='Saved. Scroll down to Sessions to see the result.';renderSess()}
+ st.set('sess',SS);$('#pmsg').textContent='Saved. The result is below the video.';renderSess();showResult(ns)}
 $('#recBtn').onclick=()=>{
  if(rs&&rs.m==='rec'){endRec();return}
  if(rs){rs=null;$('#recBtn').textContent='Start recording';$('#pmsg').textContent='Cancelled.';return}
