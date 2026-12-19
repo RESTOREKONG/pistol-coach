@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f5a45">
-<title>Pistol Coach</title>
+<title>Pistol Coach – 10 m Air Pistol Training</title>
+<meta name="description" content="Pistol Coach: a free, offline-friendly training companion for 10 m air pistol. Timed shooting sequences, posture and barrel-steadiness tracking, shot calling, and a training log.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%231f5a45' stroke-width='3'%3E%3Ccircle cx='20' cy='20' r='17'/%3E%3Ccircle cx='20' cy='20' r='11'/%3E%3Ccircle cx='20' cy='20' r='5' fill='%231f5a45'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#eef1ec;--card:#fff;--ink:#17211c;--mute:#64706a;--line:#dde3dc;--green:#1f5a45;--accent:#1f5a45;--on:#fff;--hold:#1f8a5b;--rest:#d08a1e;--prep:#3a6fb0;--bad:#d1493a;--ok:#2a9d62;--shadow:0 1px 2px rgba(20,40,30,.06),0 6px 18px rgba(20,40,30,.07)}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1512;--card:#18211c;--ink:#e8eee9;--mute:#93a198;--line:#27332c;--green:#5fc79a;--accent:#2f8a64;--on:#fff;--hold:#5fc79a;--rest:#e8ac4a;--prep:#7fb0e6;--bad:#ef7d6d;--ok:#5fd193;--shadow:none}}
@@ -64,6 +66,25 @@ input[type=range]{padding:0;accent-color:var(--green)}
 #modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 24px}
 .mbox{max-width:540px;margin:0 auto;background:var(--card);border-radius:18px;padding:16px}.mbox img{width:100%;border-radius:12px;margin-top:8px}
 .arc{will-change:stroke-dashoffset}
+/* ---- polish ---- */
+h1{font-weight:750}
+header.top{padding-bottom:4px}
+.logo{filter:drop-shadow(0 2px 4px rgba(20,40,30,.15))}
+.card{transition:box-shadow .2s ease,transform .2s ease}
+.card:hover{box-shadow:0 2px 4px rgba(20,40,30,.08),0 10px 24px rgba(20,40,30,.10)}
+.card>b:first-child{letter-spacing:-.005em}
+.btn{transition:transform .08s ease,opacity .2s ease,filter .2s ease;cursor:pointer;letter-spacing:.01em}
+.btn:not(:disabled):hover{filter:brightness(1.06)}
+.btn.alt:not(:disabled):hover{background:color-mix(in srgb,var(--green) 8%,transparent)}
+.btn:focus-visible,.chipb:focus-visible,nav button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+nav button{transition:background .2s ease,color .2s ease;cursor:pointer}
+nav button:not(.on):hover{color:var(--ink)}
+.chipb{cursor:pointer}
+.chipb:not(.on):hover{border-color:var(--green)}
+.mut{line-height:1.5}
+.item{padding:14px 0}
+.tag{letter-spacing:.02em}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style></head><body>
 <header class="top"><svg class="logo" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="11"/><circle cx="20" cy="20" r="5" fill="currentColor"/></svg><div><h1>Pistol Coach</h1><div class="sub">10 m air pistol training</div></div></header>
 <nav>
