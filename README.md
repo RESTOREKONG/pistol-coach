@@ -65,8 +65,7 @@ Then open <http://localhost:8000> in your browser.
 ```
 pistol-coach/
 ├── index.html   # The entire app: markup, styles and scripts
-├── README.md    # This file
-└── LICENSE      # (add your chosen license)
+└── README.md    # This file
 ```
 
 The app is intentionally a single file so it is easy to host, copy and audit.
@@ -91,4 +90,4 @@ Issues and pull requests are welcome. Please keep the app dependency-free apart 
 
 ## License
 
-Add a license here, for example MIT. See [choosealicense.com](https://choosealicense.com) to pick one.
+No license has been chosen yet. All rights are reserved by the author until a license is added.
